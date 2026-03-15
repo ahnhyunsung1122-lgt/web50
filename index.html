@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Cosmic Reaction</title>
+
+<style>
+body{
+margin:0;
+overflow:hidden;
+background:black;
+color:white;
+font-family:Arial;
+}
+
+canvas{
+display:block;
+}
+
+#ui{
+position:absolute;
+top:10px;
+left:10px;
+font-size:20px;
+}
+
+#gameOver{
+position:absolute;
+top:50%;
+left:50%;
+transform:translate(-50%,-50%);
+text-align:center;
+display:none;
+}
+
+button{
+padding:10px 20px;
+font-size:18px;
+margin-top:10px;
+}
+
+#mobileControls{
+position:absolute;
+bottom:20px;
+width:100%;
+display:flex;
+justify-content:center;
+gap:20px;
+}
+
+.ctrl{
+width:70px;
+height:70px;
+font-size:30px;
+}
+</style>
+</head>
+
+<body>
+
+<div id="ui">
+Score: <span id="score">0</span><br>
+Best: <span id="best">0</span>
+</div>
+
+<div id="gameOver">
+<h1>Game Over</h1>
+<p>현재 기록: <span id="finalScore"></span></p>
+<p>최고 기록: <span id="finalBest"></span></p>
+<button onclick="restart()">다시하기</button>
+</div>
+
+<canvas id="game"></canvas>
+
+<div id="mobileControls">
+<button class="ctrl" ontouchstart="left=true" ontouchend="left=false">◀</button>
+<button class="ctrl" ontouchstart="boost=true" ontouchend="boost=false">🚀</button>
+<button class="ctrl" ontouchstart="right=true" ontouchend="right=false">▶</button>
+</div>
+
+<script>
+
+const canvas=document.getElementById("game")
+const ctx=canvas.getContext("2d")
+
+canvas.width=window.innerWidth
+canvas.height=window.innerHeight
+
+let ship={
+x:canvas.width/2,
+y:canvas.height-120,
+size:30,
+speed:10
+}
+
+let stars=[]
+let meteors=[]
+let explosions=[]
+
+let score=0
+let best=localStorage.getItem("cosmic_best")||0
+
+let meteorSpeed=4
+let spawnRate=50
+let frame=0
+let gameOver=false
+
+let left=false
+let right=false
+let boost=false
+
+document.getElementById("best").innerText=best
+
+// 키보드
+document.addEventListener("keydown",e=>{
+if(e.key==="ArrowLeft") left=true
+if(e.key==="ArrowRight") right=true
+if(e.key==="Shift") boost=true
+})
+
+document.addEventListener("keyup",e=>{
+if(e.key==="ArrowLeft") left=false
+if(e.key==="ArrowRight") right=false
+if(e.key==="Shift") boost=false
+})
+
+// 별 생성
+for(let i=0;i<120;i++){
+stars.push({
+x:Math.random()*canvas.width,
+y:Math.random()*canvas.height,
+size:Math.random()*2
+})
+}
+
+function spawnMeteor(){
+
+meteors.push({
+x:Math.random()*canvas.width,
+y:-50,
+size:20+Math.random()*20
+})
+
+}
+
+function explode(x,y){
+
+for(let i=0;i<20;i++){
+
+explosions.push({
+x:x,
+y:y,
+dx:(Math.random()-0.5)*6,
+dy:(Math.random()-0.5)*6,
+life:40
+})
+
+}
+
+}
+
+function update(){
+
+if(gameOver) return
+
+frame++
+
+if(frame%spawnRate==0){
+spawnMeteor()
+}
+
+// 점점 어려워짐
+if(frame%500==0){
+meteorSpeed+=0.5
+if(spawnRate>20) spawnRate-=2
+}
+
+// 부스터
+let moveSpeed=ship.speed
+if(boost) moveSpeed*=1.8
+
+if(left) ship.x-=moveSpeed
+if(right) ship.x+=moveSpeed
+
+if(ship.x<0) ship.x=0
+if(ship.x>canvas.width) ship.x=canvas.width
+
+// 운석
+for(let i=meteors.length-1;i>=0;i--){
+
+let m=meteors[i]
+m.y+=meteorSpeed
+
+let dx=m.x-ship.x
+let dy=m.y-ship.y
+let dist=Math.sqrt(dx*dx+dy*dy)
+
+if(dist < m.size + ship.size/2){
+
+explode(m.x,m.y)
+endGame()
+
+}
+
+if(m.y>canvas.height){
+meteors.splice(i,1)
+score++
+document.getElementById("score").innerText=score
+}
+
+}
+
+// 별 움직이기
+for(let s of stars){
+
+s.y+=1
+
+if(s.y>canvas.height){
+s.y=0
+s.x=Math.random()*canvas.width
+}
+
+}
+
+// 폭발 파티클
+for(let i=explosions.length-1;i>=0;i--){
+
+let p=explosions[i]
+
+p.x+=p.dx
+p.y+=p.dy
+p.life--
+
+if(p.life<=0) explosions.splice(i,1)
+
+}
+
+}
+
+function draw(){
+
+ctx.clearRect(0,0,canvas.width,canvas.height)
+
+// 별
+ctx.fillStyle="white"
+
+for(let s of stars){
+
+ctx.fillRect(s.x,s.y,s.size,s.size)
+
+}
+
+// 우주선
+ctx.fillStyle="cyan"
+
+ctx.beginPath()
+ctx.moveTo(ship.x,ship.y)
+ctx.lineTo(ship.x-ship.size,ship.y+ship.size)
+ctx.lineTo(ship.x+ship.size,ship.y+ship.size)
+ctx.closePath()
+ctx.fill()
+
+// 부스터 불꽃
+if(boost){
+
+ctx.fillStyle="orange"
+
+ctx.beginPath()
+ctx.arc(ship.x,ship.y+ship.size+10,8,0,Math.PI*2)
+ctx.fill()
+
+}
+
+// 운석
+ctx.fillStyle="gray"
+
+for(let m of meteors){
+
+ctx.beginPath()
+ctx.arc(m.x,m.y,m.size,0,Math.PI*2)
+ctx.fill()
+
+}
+
+// 폭발
+ctx.fillStyle="orange"
+
+for(let p of explosions){
+
+ctx.fillRect(p.x,p.y,4,4)
+
+}
+
+}
+
+function endGame(){
+
+gameOver=true
+
+if(score>best){
+best=score
+localStorage.setItem("cosmic_best",best)
+}
+
+document.getElementById("finalScore").innerText=score
+document.getElementById("finalBest").innerText=best
+document.getElementById("best").innerText=best
+
+document.getElementById("gameOver").style.display="block"
+
+}
+
+function restart(){
+
+meteors=[]
+explosions=[]
+
+score=0
+meteorSpeed=4
+spawnRate=50
+frame=0
+gameOver=false
+
+ship.x=canvas.width/2
+
+document.getElementById("score").innerText=0
+document.getElementById("gameOver").style.display="none"
+
+}
+
+function loop(){
+
+update()
+draw()
+
+requestAnimationFrame(loop)
+
+}
+
+loop()
+
+</script>
+
+</body>
+</html>
